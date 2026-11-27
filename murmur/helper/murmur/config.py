@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -10,14 +11,11 @@ CHANNELS = {"say": "/s", "yell": "/y", "party": "/p", "raid": "/raid",
             "guild": "/g", "officer": "/o", "instance": "/i"}
 CHOICES = {
     "mode": ("hold", "toggle"),
+    "device": ("auto", "cpu", "cuda"),
     "input": ("paste", "xdotool", "type"),
     "notify": ("off", "errors", "all"),
     "channel": ("sticky", *CHANNELS),
 }
-
-
-# Settings the in-game addon may override (/murmur channel, mode, input, notify, sounds).
-INGAME_SETTINGS = ("channel", "mode", "input", "notify", "sounds")
 
 
 class ConfigError(Exception):
@@ -51,6 +49,9 @@ class Config:
         return Path(self.library).expanduser() if self.library else config_dir() / "library.toml"
 
 
+INGAME_SETTINGS = tuple(f.name for f in fields(Config))
+
+
 def default_config_path() -> Path:
     return config_dir() / "config.toml"
 
@@ -62,6 +63,18 @@ def _set(cfg: Config, name: str, value, where) -> None:
     if not isinstance(value, want) or (want is not bool and isinstance(value, bool)):
         raise ConfigError(f"{where}: '{name}' should be {want.__name__}, got {value!r}")
     setattr(cfg, name, value)
+
+
+def _validate(cfg: Config) -> None:
+    for name, allowed in CHOICES.items():
+        if getattr(cfg, name) not in allowed:
+            raise ConfigError(f"'{name}' must be one of {', '.join(allowed)} (got {getattr(cfg, name)!r})")
+    for name in ("min_hold", "release_tail", "max_seconds"):
+        value = getattr(cfg, name)
+        if not math.isfinite(value):
+            raise ConfigError(f"'{name}' must be finite")
+    if cfg.min_hold < 0 or cfg.release_tail < 0 or cfg.max_seconds <= 0:
+        raise ConfigError("min_hold and release_tail must be >= 0 and max_seconds > 0")
 
 
 def load_config(path: str | Path | None = None, overrides: dict | None = None) -> tuple[Config, Path]:
@@ -81,11 +94,7 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
     for name, value in (overrides or {}).items():
         if value is not None:
             _set(cfg, name, value, "command line")
-    for name, allowed in CHOICES.items():
-        if getattr(cfg, name) not in allowed:
-            raise ConfigError(f"'{name}' must be one of {', '.join(allowed)} (got {getattr(cfg, name)!r})")
-    if cfg.min_hold < 0 or cfg.release_tail < 0 or cfg.max_seconds <= 0:
-        raise ConfigError("min_hold and release_tail must be >= 0 and max_seconds > 0")
+    _validate(cfg)
     return cfg, path
 
 
@@ -97,12 +106,12 @@ def with_ingame(base: Config, settings: dict) -> Config:
     for name, value in settings.items():
         if name not in INGAME_SETTINGS:
             continue
-        if name == "sounds":
-            ok = isinstance(value, bool)
-        else:
-            ok = isinstance(value, str) and value in CHOICES[name]
-        if ok:
-            setattr(cfg, name, value)
-        else:
-            log(f"Ignoring in-game setting {name}={value!r}")
+        candidate = replace(cfg)
+        try:
+            _set(candidate, name, value, "in-game settings")
+            _validate(candidate)
+        except ConfigError as e:
+            log(f"Ignoring in-game setting {name}={value!r}: {e}")
+            continue
+        cfg = candidate
     return cfg

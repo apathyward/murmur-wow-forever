@@ -60,7 +60,8 @@ def run_check(cfg: Config, cfg_path) -> None:
         ing = clean(data)
         print(f"In-game file:   {sv.path}")
         print(f"                rev {ing['rev']}: settings {ing['settings'] or 'none'}, "
-              f"{len(ing['words'])} words, {len(ing['commands'])} commands")
+              f"{len(ing['words'])} words, {len(ing['commands'])} commands, "
+              f"{len(ing['symbols'])} symbols")
     else:
         print("In-game file:   not found yet (set wow_dir in config.toml; the file appears after your first /murmur apply or logout)")
     print(f"WoW process:    {'running' if wow_running() else 'not running'} (exit_with_wow = {cfg.exit_with_wow})")

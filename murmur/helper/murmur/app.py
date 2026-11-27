@@ -28,15 +28,17 @@ class App:
         self.any_app = any_app
         self.sv = SavedVars(cfg.wow_dir)
         data = self.sv.poll()
-        ingame = clean(data) if data is not None else {"rev": 0, "settings": {}, "words": {}, "commands": {}}
+        ingame = clean(data) if data is not None else {
+            "rev": 0, "settings": {}, "words": {}, "commands": {}, "symbols": {}}
         if data is not None:
             log(f"Loaded in-game settings (rev {ingame['rev']}) from {self.sv.path}")
         self._pending: dict | None = None
         self.cfg = cfg = with_ingame(cfg, ingame["settings"])
-        self.fx = self._build_fx(ingame)
+        self.fx = self._build_fx(cfg, ingame)
         self.fb = Feedback(cfg.sounds, cfg.notify)
         self.recorder = Recorder(cfg.input_device)
         self.stt = Transcriber(cfg)
+        self._model_generation = 0
         self.injector = Injector(cfg.input)
         self.open_combo = parse_combo(cfg.open_key)
         if self.open_combo is None and cfg.open_key.strip().lower() != "none":
@@ -54,21 +56,24 @@ class App:
         self.ptt = PushToTalk(cfg.mode, self._begin, self._end, lambda: self.state == self.RECORDING,
                               tail=cfg.release_tail)
         self.trigger = KeyTrigger(cfg.key, self.ptt.down, self.ptt.up, busy=self.injector.busy.is_set)
+        self._running = False
 
     # -- lifecycle ---------------------------------------------------------
 
     def run(self) -> None:
-        threading.Thread(target=self._load_model, daemon=True).start()
+        self._request_model_load(self.cfg)
         threading.Thread(target=self._watch_loop, daemon=True).start()
         self.trigger.start()
+        self._running = True
         self.stop_event.wait()
         self.trigger.stop()
+        self._running = False
 
     # -- in-game settings and the WoW watchdog -----------------------------
 
-    def _build_fx(self, ingame: dict) -> TextFX:
-        return TextFX(self.base_cfg.library_path(), extra_words=ingame["words"],
-                      extra_commands=ingame["commands"])
+    def _build_fx(self, cfg: Config, ingame: dict) -> TextFX:
+        return TextFX(cfg.library_path(), extra_words=ingame["words"],
+                      extra_commands=ingame["commands"], extra_symbols=ingame["symbols"])
 
     def _apply_ingame(self, ingame: dict) -> bool:
         """Switch to new in-game settings; False if busy (try again when idle)."""
@@ -76,19 +81,61 @@ class App:
             if self.state != self.IDLE:
                 return False
             try:
-                fx = self._build_fx(ingame)
+                new = with_ingame(self.base_cfg, ingame["settings"])
+                fx = self._build_fx(new, ingame)
             except LibraryError as e:
                 log(f"In-game settings not applied, library problem: {e}")
                 return True
-            new = with_ingame(self.base_cfg, ingame["settings"])
+
+            old = self.cfg
+            model_changed = (new.model, new.device, new.compute_type) != (
+                old.model, old.device, old.compute_type)
+            key_changed = new.key != old.key
+            next_trigger = None
+            if key_changed:
+                try:
+                    next_trigger = KeyTrigger(new.key, self.ptt.down, self.ptt.up,
+                                              busy=self.injector.busy.is_set)
+                except (ImportError, ValueError) as e:
+                    log(f"In-game key setting not applied: {e}")
+                    new.key = old.key
+                    key_changed = False
+
             self.cfg = new
             self.fx = fx
             self.fb.sounds, self.fb.notify = new.sounds, new.notify
             self.channel_prefix = None if new.channel == "sticky" else CHANNELS[new.channel]
             self.ptt.mode = new.mode
+            self.ptt.tail = new.release_tail
             self.injector.set_method(new.input)
-        self.fb.info(f"In-game settings applied (rev {ingame['rev']}): channel={new.channel}, mode={new.mode}, "
-                     f"input={new.input}, {len(ingame['words'])} words, {len(ingame['commands'])} commands")
+            self.open_combo = parse_combo(new.open_key)
+            if self.open_combo is None and new.open_key.strip().lower() != "none":
+                log(f"Can't parse open_key '{new.open_key}'; using enter")
+                self.open_combo = parse_combo("enter")
+            self.sv.wow_dir = new.wow_dir
+            if new.input_device != old.input_device:
+                self.recorder = Recorder(new.input_device)
+            self.stt.cfg = new
+            if key_changed and next_trigger is not None:
+                previous = self.trigger
+                previous.stop()
+                try:
+                    if self._running:
+                        next_trigger.start()
+                    self.trigger = next_trigger
+                except Exception as e:
+                    self.trigger = previous
+                    self.cfg.key = old.key
+                    try:
+                        previous.start()
+                    except Exception as restore_error:
+                        self.fb.error(f"Could not restore the previous Murmur key listener: {restore_error}")
+                    log(f"In-game key setting could not be activated: {e}")
+            if model_changed:
+                self._request_model_load(new)
+        self.fb.info(f"In-game settings applied (rev {ingame['rev']}): {len(ingame['settings'])} settings, "
+                     f"{len(ingame['words'])} words, {len(ingame['commands'])} commands, "
+                     f"{len(ingame['symbols'])} symbols")
         return True
 
     def _poll_ingame(self) -> None:
@@ -105,12 +152,11 @@ class App:
     def _watch_loop(self) -> None:
         keep = bool(os.environ.get("MURMUR_KEEP"))
         wrapped = bool(os.environ.get("MURMUR_WRAPPED"))
-        watch = self.base_cfg.exit_with_wow and not keep
         began = time.monotonic()
         seen, gone_since = False, None
         while not self.stop_event.wait(POLL_SECONDS):
             self._poll_ingame()
-            if not watch:
+            if not self.cfg.exit_with_wow or keep:
                 continue
             now = time.monotonic()
             if wow_running():
@@ -126,16 +172,35 @@ class App:
                 self.stop_event.set()
                 return
 
-    def _load_model(self) -> None:
+    def _request_model_load(self, cfg: Config) -> None:
+        with self._lock:
+            self._model_generation += 1
+            generation = self._model_generation
+            self.ready.clear()
+        threading.Thread(target=self._load_model, args=(cfg, generation), daemon=True).start()
+
+    def _load_model(self, cfg: Config, generation: int) -> None:
+        transcriber = Transcriber(cfg)
         try:
-            self.stt.load()
+            transcriber.load()
         except Exception as e:
-            self.fb.error(f"Could not load the speech model: {e}")
-            self.stop_event.set()
+            with self._lock:
+                if generation == self._model_generation:
+                    if self.stt.model is None:
+                        self.fb.error(f"Could not load the speech model: {e}")
+                        self.stop_event.set()
+                    else:
+                        self.fb.error(f"Could not load the new speech model: {e}; keeping the current model")
+                        self.ready.set()
             return
-        self.ready.set()
-        verb = "Hold" if self.cfg.mode == "hold" else "Press"
-        log(f"Ready. {verb} '{self.cfg.key}' to talk (mode={self.cfg.mode}, input={self.cfg.input}).")
+        with self._lock:
+            if generation != self._model_generation:
+                return
+            self.stt = transcriber
+            self.ready.set()
+            current = self.cfg
+        verb = "Hold" if current.mode == "hold" else "Press"
+        log(f"Ready. {verb} '{current.key}' to talk (mode={current.mode}, input={current.input}).")
 
     # -- recording ---------------------------------------------------------
 

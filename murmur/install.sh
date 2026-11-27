@@ -51,4 +51,4 @@ echo "  $ROOT/bin/murmur check"
 echo "  $ROOT/bin/murmur run        (foreground test; Ctrl+C to stop)"
 echo
 echo "To start it automatically with WoW, set this as the game's Steam launch option:"
-echo "  $ROOT/bin/murmur wrap %command%"
+echo "  \"$ROOT/bin/murmur\" wrap %command%"

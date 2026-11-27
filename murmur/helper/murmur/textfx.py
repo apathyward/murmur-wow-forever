@@ -74,7 +74,8 @@ def _match_case(source: str, replacement: str) -> str:
 
 class TextFX:
     def __init__(self, path: str | Path | None = None, lowercase_commands: bool = True,
-                 extra_words: dict[str, str] | None = None, extra_commands: dict[str, str] | None = None):
+                 extra_words: dict[str, str] | None = None, extra_commands: dict[str, str] | None = None,
+                 extra_symbols: dict[str, str | dict] | None = None):
         symbols = dict(DEFAULT_SYMBOLS)
         commands = dict(DEFAULT_COMMANDS)
         words: dict[str, str] = {}
@@ -102,6 +103,9 @@ class TextFX:
         for phrase, value in (extra_words or {}).items():
             if isinstance(value, str) and value and _norm(phrase):
                 words[_norm(phrase)] = value
+        for phrase, value in (extra_symbols or {}).items():
+            if _norm(phrase):
+                symbols[_norm(phrase)] = _symbol(value, f"in-game symbols {phrase}")
 
         self.symbols, self.commands, self.words = symbols, commands, words
         self.lowercase_commands = lowercase_commands

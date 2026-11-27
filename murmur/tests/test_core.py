@@ -163,6 +163,9 @@ LUA = """MurmurDB = {
 		["gild"] = "/g",
 		["bad"] = "nope",
 	},
+	["symbols"] = {
+		["open quote"] = { ["text"] = "\\"", ["mode"] = "open" },
+	},
 }
 -- comment
 MurmurOther = { 1, 2, x = nil }
@@ -173,6 +176,7 @@ check("lua: escapes", db["words"]["pipe test"], 'a"b\\c|d')
 check("lua: false stays False", db["settings"]["sounds"], False)
 ing = clean(db)
 check("clean: drops commands without a slash", ing["commands"], {"gild": "/g"})
+check("clean: text-entry symbols", ing["symbols"], {"open quote": {"text": '"', "mode": "open"}})
 check("lua: empty table", parse_savedvars("MurmurDB = {}"), {})
 for bad in ("MurmurDB = {", 'MurmurDB = { ["a"] = }', "Other = {}"):
     try:
@@ -185,12 +189,44 @@ base = Config(channel="sticky", sounds=True, mode="hold")
 new = with_ingame(base, ing["settings"])
 check("merge: in-game overrides config.toml", (new.channel, new.mode, new.sounds), ("guild", "toggle", False))
 check("merge: base untouched", (base.channel, base.mode, base.sounds), ("sticky", "hold", True))
-bad = with_ingame(base, {"channel": "nope", "sounds": "off", "key": "x"})
+bad = with_ingame(base, {"channel": "nope", "sounds": "off", "key": 42})
 check("merge: invalid values ignored", (bad.channel, bad.sounds, bad.key), ("sticky", True, base.key))
+full = with_ingame(Config(), {
+    "key": "f9", "mode": "toggle", "min_hold": 0.1, "release_tail": 0.4, "max_seconds": 20,
+    "model": "small", "language": "no", "device": "cpu", "compute_type": "int8",
+    "prompt": "names", "input_device": "USB microphone", "input": "xdotool", "open_key": "f12",
+    "channel": "guild", "require_wow_focus": False, "sounds": False, "notify": "all",
+    "library": "/tmp/custom-library.toml", "wow_dir": "/tmp/wow", "exit_with_wow": False,
+})
+check("merge: full in-game configuration",
+      (full.key, full.min_hold, full.model, full.device, full.input_device, full.channel,
+       full.require_wow_focus, full.library, full.wow_dir, full.exit_with_wow),
+      ("f9", 0.1, "small", "cpu", "USB microphone", "guild", False,
+       "/tmp/custom-library.toml", "/tmp/wow", False))
+invalid_full = with_ingame(Config(), {"min_hold": -1, "device": "npu", "sounds": "false"})
+check("merge: invalid full-config values are rejected",
+      (invalid_full.min_hold, invalid_full.device, invalid_full.sounds), (0.35, "auto", True))
+
+cleaned = clean({
+    "settings": {"key": "f9", "min_hold": 0.2},
+    "words": {"berry": "barry", "": "ignored", "bad": 1},
+    "commands": {"guild": "/g", "bad": "g"},
+    "symbols": {
+        "open quote": {"text": '"', "mode": "open"},
+        "pipe": "|",
+        "bad": {"text": "x", "mode": "unknown"},
+    },
+})
+check("SavedVariables: text-entry library shape",
+      (cleaned["words"], cleaned["commands"], cleaned["symbols"]),
+      ({"berry": "barry"}, {"guild": "/g"},
+       {"open quote": {"text": '"', "mode": "open"}, "pipe": "|"}))
 
 fx2 = TextFX(lib, extra_words={"fairy": "FAIRY"}, extra_commands={"assist": "/assist", "oops": "g"})
 check("library: in-game word overrides library.toml", fx2.apply("the fairy says hi"), "the FAIRY says hi")
 check("library: in-game command", fx2.apply("slash assist"), "/assist")
+fx3 = TextFX(lib, extra_symbols={"open quote": {"text": '"', "mode": "open"}})
+check("library: in-game symbol", fx3.apply("say open quote hi"), 'say "hi')
 
 wow = tmp / "wow"
 sv_dir = wow / "_forever_" / "WTF" / "Account" / "ACCT" / "SavedVariables"

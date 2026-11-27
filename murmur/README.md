@@ -6,24 +6,29 @@ are transcribed locally with Whisper, rewritten by your own library ("slash guil
 
 ## Install
 
-    sh install.sh          # builds a private Python env, creates ~/.config/murmur/*.toml
+From the repository root, enter the `murmur/` directory first:
+
+    cd murmur
+    sh install.sh          # builds .venv here; creates ~/.config/murmur/*.toml
     bin/murmur check       # verifies mic, key, clipboard tool, text library
     bin/murmur run         # foreground test; Ctrl+C stops it
 
 System packages (Debian/Ubuntu): `sudo apt install libportaudio2 xclip xdotool libnotify-bin`
+The executable stays in this checkout at `murmur/bin/murmur`; the installer prints its full path.
 
 ## Run it with the game (no terminal)
 
 Set the game's Steam launch option to (path printed by install.sh):
 
-    /home/you/murmur/bin/murmur wrap %command%
+    "/home/you/murmur/bin/murmur" wrap %command%
 
-Murmur starts when the game launches and stops when it exits. Without Steam, use
+Murmur starts in the background without opening a terminal. The wrapper stops it
+when the game command exits; its WoW-process watcher also exits about 15 seconds
+after the game process disappears, including if Steam crashes. Without Steam, use
 `murmur start` / `murmur stop`. Other commands: `status`, `logs`, `restart`, `help`.
 Set `MURMUR_KEEP=1` in the launch option to leave it running after the game closes.
 
-Murmur also watches for the WoW process itself: about 15 seconds after the game is gone it exits
-on its own, even if Steam crashed and never ran its cleanup. Turn that off with `exit_with_wow = false`.
+Turn off the process watcher with `exit_with_wow = false`.
 
 ## Configure
 
@@ -32,18 +37,44 @@ on its own, even if Steam crashed and never ran its cleanup. Turn that off with 
 
 Apply changes with `murmur restart`. Logs: `~/.local/state/murmur/murmur.log`.
 
-## In-game settings (the addon)
+## In-game settings UI
 
-Copy the addon to `<WoW folder>/Interface/AddOns/Murmur/` (`Murmur.toc` + `Murmur.lua`). In game,
-`/murmur help` lists the commands: `channel`, `mode`, `input`, `notify`, `sounds`, `word`, `command`,
-`list`, `reset` and `apply`. WoW only writes the addon's saved file on reload or logout, so after a
-change run `/murmur apply` (it reloads the UI). The helper notices the new file within a couple of
-seconds and switches over **without a restart**.
+Copy `addon/Murmur.toc`, `addon/Murmur.lua`, and `addon/MurmurUI.lua` into
+`<WoW folder>/Interface/AddOns/Murmur/`. The TOC targets interface 30300 (WoW 3.3.5a).
+
+Open the dark, draggable settings window with `/murmur` or the Murmur minimap icon (left-click;
+right-drag to reposition). Settings are grouped into Voice, Speech, Chat, Feedback, and Advanced.
+Unset fields inherit from `config.toml`; Reset returns an individual field to that state. The
+Library overlay has editable text fields for words, commands, and symbols. Use **New Vocab** with
+the heard phrase and replacement fields to add a word mapping.
+
+WoW addons cannot write arbitrary files, and SavedVariables are written to disk only on UI reload or
+logout. **Apply & Reload UI** saves the addon data; Murmur detects the updated SavedVariables file
+and applies valid settings and library entries within a couple of seconds. Thus edits reach Murmur
+from WoW, but applying them reloads the WoW UI.
 
 Set `wow_dir` in `config.toml` to your WoW folder (the one containing `WTF/`) if it isn't found
 automatically inside your Steam Proton prefixes. Values set in game override `config.toml`; library
-entries added in game are merged on top of `library.toml`. `/murmur reset settings` hands control
+entries added in game are merged on top of `library.toml`. Clearing an addon override hands control
 back to `config.toml`. `murmur check` shows which file the helper found.
+
+## Test in game
+
+1. Install Murmur as described above, then copy `Murmur.toc`, `Murmur.lua`, and `MurmurUI.lua`
+   into `<WoW folder>/Interface/AddOns/Murmur/`.
+2. Run `bin/murmur check` from the `murmur/` directory. If it cannot find WoW's SavedVariables,
+   set `wow_dir` in `~/.config/murmur/config.toml` to the WoW folder containing `WTF/`.
+3. Launch WoW through Steam with the documented launch option (or start Murmur with
+   `bin/murmur start`). If the addon is marked out of date, enable **Load out of date AddOns**
+   on the character-select AddOns screen.
+4. In game, enter `/murmur`. Open Settings and try a toggle, a choice, and a text/number field;
+   verify Back, Close, and the minimap button work. Open Edit Library and add a word mapping:
+   heard phrase `murmur test phrase`, replacement `Murmur verified`. Click **Apply & Reload UI**.
+5. After the UI reloads, press your Murmur push-to-talk key while WoW chat is open and say the
+   heard phrase. Confirm the replacement appears in the chat input. Only send it if you intend to.
+   The helper should pick up the saved change within a couple of seconds.
+6. Quit WoW. When using the Steam wrapper, verify Murmur stops after the game exits; check with
+   `bin/murmur status`.
 
 ## If something is off
 
@@ -53,3 +84,6 @@ back to `config.toml`. `murmur check` shows which file the helper found.
 * "WoW isn't the active window": check the window title with `murmur check`; `--any-app` bypasses it for testing.
 
 Self-test of the logic (no mic or game needed): `PYTHONPATH=helper python3 tests/test_core.py`
+Addon syntax check (install the compiler with `sudo apt install lua5.1`):
+
+`luac5.1 -p addon/Murmur.lua addon/MurmurUI.lua`

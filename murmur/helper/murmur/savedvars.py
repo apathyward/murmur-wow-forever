@@ -242,15 +242,29 @@ class SavedVars:
 
 
 def clean(data: dict) -> dict:
-    """Keep only the shapes the addon writes: settings, words, commands (all plain strings/bools)."""
+    """Keep only settings and plain-text library entries in the addon data."""
     def table(name):
         t = data.get(name)
         return t if isinstance(t, dict) else {}
 
+    words = {k: v for k, v in table("words").items()
+             if isinstance(k, str) and k.strip() and isinstance(v, str) and v}
+    commands = {k: v for k, v in table("commands").items()
+                if isinstance(k, str) and k.strip() and isinstance(v, str) and v.startswith("/")}
+    symbols = {}
+    for key, value in table("symbols").items():
+        if not isinstance(key, str) or not key.strip():
+            continue
+        if isinstance(value, str):
+            symbols[key] = value
+        elif (isinstance(value, dict) and isinstance(value.get("text"), str)
+              and value.get("mode", "tight") in ("tight", "open", "close", "loose")):
+            symbols[key] = {"text": value["text"], "mode": value.get("mode", "tight")}
+
     return {
         "rev": data.get("rev") if isinstance(data.get("rev"), (int, float)) else 0,
         "settings": {k: v for k, v in table("settings").items() if isinstance(k, str)},
-        "words": {k: v for k, v in table("words").items() if isinstance(k, str) and isinstance(v, str) and v},
-        "commands": {k: v for k, v in table("commands").items()
-                     if isinstance(k, str) and isinstance(v, str) and v.startswith("/")},
+        "words": words,
+        "commands": commands,
+        "symbols": symbols,
     }
