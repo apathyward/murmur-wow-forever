@@ -39,8 +39,10 @@ Apply changes with `murmur restart`. Logs: `~/.local/state/murmur/murmur.log`.
 
 ## In-game settings UI
 
-Copy `addon/Murmur.toc`, `addon/Murmur.lua`, and `addon/MurmurUI.lua` into
-`<WoW folder>/Interface/AddOns/Murmur/`. The TOC targets interface 30300 (WoW 3.3.5a).
+Copy the ready-to-install `addon/Murmur/` folder into
+`<WoW folder>/Interface/AddOns/`. The resulting addon directory must be named `Murmur`
+and contain `Murmur.toc`, `Murmur.lua`, and `MurmurUI.lua` directly (not nested in another folder).
+The TOC targets interface 30300 (WoW 3.3.5a).
 
 Open the dark, draggable settings window with `/murmur` or the Murmur minimap icon (left-click;
 right-drag to reposition). Settings are grouped into Voice, Speech, Chat, Feedback, and Advanced.
@@ -60,10 +62,12 @@ back to `config.toml`. `murmur check` shows which file the helper found.
 
 ## Test in game
 
-1. Install Murmur as described above, then copy `Murmur.toc`, `Murmur.lua`, and `MurmurUI.lua`
-   into `<WoW folder>/Interface/AddOns/Murmur/`.
+1. Install Murmur as described above, then copy `addon/Murmur/` into your game's
+   `Interface/AddOns/` directory. For example, from `murmur/`:
+   `cp -a addon/Murmur "/path/to/_forever_/Interface/AddOns/"`.
 2. Run `bin/murmur check` from the `murmur/` directory. If it cannot find WoW's SavedVariables,
-   set `wow_dir` in `~/.config/murmur/config.toml` to the WoW folder containing `WTF/`.
+   set `wow_dir` in `~/.config/murmur/config.toml` to the WoW folder containing `WTF/`
+   (the `_forever_` directory, not `Interface/AddOns`).
 3. Launch WoW through Steam with the documented launch option (or start Murmur with
    `bin/murmur start`). If the addon is marked out of date, enable **Load out of date AddOns**
    on the character-select AddOns screen.
@@ -86,4 +90,4 @@ back to `config.toml`. `murmur check` shows which file the helper found.
 Self-test of the logic (no mic or game needed): `PYTHONPATH=helper python3 tests/test_core.py`
 Addon syntax check (install the compiler with `sudo apt install lua5.1`):
 
-`luac5.1 -p addon/Murmur.lua addon/MurmurUI.lua`
+`luac5.1 -p addon/Murmur/Murmur.lua addon/Murmur/MurmurUI.lua`
