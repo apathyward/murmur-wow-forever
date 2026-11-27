@@ -1,0 +1,20 @@
+#!/bin/sh
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+NO_TK_PY=
+for PY in python3.12 python3.11 python3.13 python3.14 python3; do
+  if command -v "$PY" >/dev/null 2>&1 &&
+     "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+    if "$PY" -c 'import tkinter' 2>/dev/null; then
+      exec "$PY" "$ROOT/install_gui.py" "$@"
+    fi
+    if [ -z "$NO_TK_PY" ]; then
+      NO_TK_PY=$PY
+    fi
+  fi
+done
+if [ -n "$NO_TK_PY" ]; then
+  exec "$NO_TK_PY" "$ROOT/install_gui.py" "$@"
+fi
+printf '%s\n' "Murmur's installer needs Python 3.11 or newer with Tkinter." >&2
+printf '%s\n' "Install Python and its Tkinter package using your Linux package manager." >&2
+exit 1

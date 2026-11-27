@@ -6,6 +6,18 @@ are transcribed locally with Whisper, rewritten by your own library ("slash guil
 
 ## Install
 
+Download and extract the release, then open `Install Murmur` in the extracted `murmur/` folder.
+Choose your WoW installation and AddOns folders in the installer. It creates the Python
+environment, installs Murmur's Python packages, writes the selected WoW folder to your config,
+and installs the addon. If a Murmur-named addon folder already exists, the installer asks before
+moving it to a timestamped backup.
+
+The graphical launcher requires Python 3.11 or newer and Tkinter; the Murmur helper itself requires
+Python 3.11-3.13. System packages are not installed automatically; the installer detects common
+Linux distributions and displays a package-manager
+command you can copy and run. Keep the extracted folder in place after installing because the Steam
+launch option uses its path. The same setup can still be run from a terminal with `sh install.sh`.
+
 From the repository root, enter the `murmur/` directory first:
 
     cd murmur
