@@ -150,7 +150,15 @@ class Installer:
 
         container = ttk.Frame(self.root, padding=18)
         container.pack(fill="both", expand=True)
-        ttk.Label(container, text="Install Murmur", font=("TkDefaultFont", 18, "bold")).pack(anchor="w")
+        header = ttk.Frame(container)
+        header.pack(fill="x")
+        ttk.Label(header, text="Install Murmur", font=("TkDefaultFont", 18, "bold")).pack(
+            side="left", anchor="w"
+        )
+        self.install_button = ttk.Button(
+            header, text="Install Murmur", command=self._start_install
+        )
+        self.install_button.pack(side="right")
         ttk.Label(
             container,
             text="Choose your WoW installation and AddOns folder. Python packages are installed "
@@ -202,8 +210,6 @@ class Installer:
         ttk.Label(container, textvariable=self.status_var).pack(anchor="w")
         self.log = tk.Text(container, height=10, wrap="word", state="disabled")
         self.log.pack(fill="both", expand=True, pady=(5, 10))
-        self.install_button = ttk.Button(container, text="Install Murmur", command=self._start_install)
-        self.install_button.pack(anchor="e")
 
         self.root.after(100, self._drain_events)
 
