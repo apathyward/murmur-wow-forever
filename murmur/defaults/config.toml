@@ -1,0 +1,40 @@
+# Murmur settings. After editing, apply them with:  murmur restart
+
+# Push-to-talk key. A pynput key name (f9, insert, scroll_lock, pause, ctrl_r ...)
+# or a single character. Pick a key WoW does not use: the press still reaches the game.
+key = "|"
+
+# "hold"   talk while the key is held, release to send
+# "toggle" press to start, press again to stop
+mode = "hold"
+
+min_hold = 0.35        # recordings shorter than this (seconds) are treated as accidental taps
+release_tail = 0.25    # keep recording this long after you let go, so the last word isn't clipped
+max_seconds = 60       # safety limit for one recording
+
+# Speech recognition (faster-whisper, runs locally)
+model = "base"         # tiny, base, small, medium, large-v3: bigger is slower but more accurate
+language = "en"        # "" = auto-detect; "no" for Norwegian
+device = "auto"        # auto, cpu, cuda
+compute_type = "int8"
+prompt = ""            # spelling hints for Whisper, e.g. "Barry, Orgrimmar, Azeroth"
+input_device = ""      # microphone name or number; "" = system default
+
+# How text reaches the game:
+# "paste"    clipboard + Ctrl+V (layout-proof; needs xclip)
+# "xdotool"  xdotool types it (needs xdotool)
+# "type"     pynput types key by key (can mangle symbols on non-US layouts)
+input = "paste"
+open_key = "enter"     # key that opens the chat box before text goes in; "none" to skip
+channel = "sticky"     # sticky = whatever chat was last used; or say, party, raid, guild, officer, instance, yell
+require_wow_focus = true   # only send text while the WoW window is in front
+
+sounds = true
+notify = "errors"      # off | errors | all (all also shows what was sent)
+
+library = ""           # path to your word/command library; "" = library.toml next to this file
+
+# World of Warcraft folder (the one holding WTF/), so Murmur can read what you set in game with /murmur.
+# "" = look for it inside your Steam Proton prefixes automatically.
+wow_dir = ""
+exit_with_wow = true   # quit by itself ~15 s after WoW closes (also covers a crashed Steam)

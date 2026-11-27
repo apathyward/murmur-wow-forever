@@ -1,0 +1,26 @@
+# Murmur library: how your words are rewritten before they are sent. Edit freely,
+# then run: murmur restart
+#
+# Built in (you don't need to repeat them):
+#   commands  slash say / yell / party / guild / officer / raid / "raid warning" / instance / reply / whisper
+#   symbols   slash, underscore, hyphen, pipe, colon, "at sign", "open paren", "close paren" ...
+# Entries here add to or override the built-ins. Spaces and hyphens are interchangeable in phrases.
+
+# Said right after "slash" at the start of a message:  "slash guild hello"  ->  /g hello
+# Add the ways Whisper mishears you so the command still works.
+[commands]
+gild = "/g"
+"and guild" = "/g"        # Whisper sometimes inserts "and": "slash and guild"
+# assist = "/assist"
+# trade = "/2"
+
+# Whole-word replacements, case preserved:  "Berry is tanking"  ->  Barry is tanking
+[words]
+berry = "barry"
+fairy = "barry"
+gild = "guild"
+
+# Spoken symbol names. A bare string glues the symbol to both neighbours; a table picks a spacing mode:
+#   tight (both sides) | open (next word) | close (previous word) | loose (normal spacing)
+[symbols]
+# "open quote" = { text = "\"", mode = "open" }

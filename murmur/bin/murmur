@@ -1,0 +1,97 @@
+#!/bin/sh
+# Murmur launcher.
+#   murmur run       run in this terminal (Ctrl+C stops it)
+#   murmur start     run in the background
+#   murmur stop      stop the background helper
+#   murmur restart   stop, then start
+#   murmur status    is it running?
+#   murmur logs      follow the log
+#   murmur check     check your setup
+#   murmur wrap CMD  start Murmur, run CMD, stop Murmur afterwards
+#                    (Steam launch option:  <path>/murmur wrap %command%)
+SELF=$(readlink -f "$0")
+ROOT=$(dirname "$(dirname "$SELF")")
+PY="$ROOT/.venv/bin/python"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/murmur"
+PIDFILE="$STATE/murmur.pid"
+LOG="$STATE/murmur.log"
+
+die() { echo "murmur: $*" >&2; exit 1; }
+need_env() { [ -x "$PY" ] || die "not installed yet. Run: sh $ROOT/install.sh"; }
+
+pid_alive() {
+  [ -f "$PIDFILE" ] || return 1
+  pid=$(cat "$PIDFILE" 2>/dev/null)
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && grep -qa murmur "/proc/$pid/cmdline" 2>/dev/null
+}
+
+start_bg() {
+  need_env
+  mkdir -p "$STATE"
+  if pid_alive; then echo "already running (pid $(cat "$PIDFILE"))"; return 0; fi
+  if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ]; then mv "$LOG" "$LOG.old"; fi
+  # Steam injects its own library paths into launch options; the helper must not inherit them.
+  env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u STEAM_RUNTIME \
+      PYTHONPATH="$ROOT/helper" \
+      nohup setsid "$PY" -m murmur run >> "$LOG" 2>&1 < /dev/null &
+  i=0
+  while [ "$i" -lt 25 ]; do
+    pid_alive && break
+    sleep 0.2
+    i=$((i + 1))
+  done
+  pid_alive || die "failed to start; see $LOG"
+  echo "started (pid $(cat "$PIDFILE")); log: $LOG"
+}
+
+stop_bg() {
+  if pid_alive; then
+    pid=$(cat "$PIDFILE")
+    kill "$pid" 2>/dev/null
+    i=0
+    while [ "$i" -lt 20 ] && kill -0 "$pid" 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
+    kill -9 "$pid" 2>/dev/null
+    rm -f "$PIDFILE"
+    echo "stopped"
+  else
+    rm -f "$PIDFILE"
+    echo "not running"
+  fi
+}
+
+wrap() {
+  [ $# -gt 0 ] || die "usage: murmur wrap COMMAND [ARGS...]  (Steam: murmur wrap %command%)"
+  started=0
+  if ! pid_alive; then
+    # In a subshell, so a failure here can never stop the game from launching.
+    if (MURMUR_WRAPPED=1; export MURMUR_WRAPPED; start_bg) > /dev/null 2>&1; then started=1; fi
+  fi
+  cleanup() {
+    if [ "$started" = 1 ] && [ -z "$MURMUR_KEEP" ]; then (stop_bg) > /dev/null 2>&1; fi
+  }
+  trap cleanup EXIT
+  trap 'exit 143' TERM HUP
+  trap 'exit 130' INT
+  "$@"
+  rc=$?
+  exit "$rc"
+}
+
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  run|check)
+    need_env
+    PYTHONPATH="$ROOT/helper" exec "$PY" -m murmur "$cmd" "$@" ;;
+  start)   start_bg ;;
+  stop)    stop_bg ;;
+  restart) stop_bg; start_bg ;;
+  status)
+    if pid_alive; then echo "running (pid $(cat "$PIDFILE"))"; else echo "not running"; fi
+    [ -f "$LOG" ] && { echo "--- last log lines ($LOG)"; tail -n 8 "$LOG"; } ;;
+  logs)    [ -f "$LOG" ] || die "no log yet"; tail -n 40 -f "$LOG" ;;
+  wrap)    wrap "$@" ;;
+  help|-h|--help)
+    sed -n '2,11p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+  *)       die "unknown command '$cmd' (try: murmur help)" ;;
+esac
