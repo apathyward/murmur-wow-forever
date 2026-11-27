@@ -1,7 +1,7 @@
-## Interface: 30300
+## Interface: 16001
 ## Title: Murmur
 ## Notes: Settings and vocabulary storage for the Murmur voice helper
-## Version: 0.2.1
+## Version: 0.2.2
 ## SavedVariables: MurmurDB
 Murmur.lua
 MurmurUI.lua

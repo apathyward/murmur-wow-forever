@@ -42,7 +42,7 @@ Apply changes with `murmur restart`. Logs: `~/.local/state/murmur/murmur.log`.
 Copy the ready-to-install `addon/Murmur/` folder into
 `<WoW folder>/Interface/AddOns/`. The resulting addon directory must be named `Murmur`
 and contain `Murmur.toc`, `Murmur.lua`, and `MurmurUI.lua` directly (not nested in another folder).
-The TOC targets interface 30300 (WoW 3.3.5a).
+The TOC targets interface 16001 (WoW Forever 1.60.x).
 
 Open the dark, draggable settings window with `/murmur` or the Murmur minimap icon (left-click;
 right-drag to reposition). Settings are grouped into Voice, Speech, Chat, Feedback, and Advanced.

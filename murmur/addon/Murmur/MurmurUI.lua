@@ -49,7 +49,7 @@ local function makeText(parent, value, size, color, justify)
 end
 
 local function makeButton(parent, value, width, height, callback)
-    local button = CreateFrame("Button", nil, parent)
+    local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
     button:SetSize(width, height)
     backdrop(button, colors.panel, colors.border)
     button.label = makeText(button, value, 12, colors.text, "CENTER")
@@ -72,7 +72,7 @@ local function setButtonText(button, value, color)
 end
 
 local function makeEditBox(parent, width, height, multiline, maxLetters)
-    local box = CreateFrame("EditBox", nil, parent)
+    local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
     box:SetSize(width, height)
     box:SetAutoFocus(false)
     box:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
@@ -150,7 +150,7 @@ local function makeChoiceControl(parent, name, rule, status)
     refresh()
 end
 
-local root = CreateFrame("Frame", "MurmurSettingsWindow", UIParent)
+local root = CreateFrame("Frame", "MurmurSettingsWindow", UIParent, "BackdropTemplate")
 root:SetSize(800, 640)
 root:SetPoint("CENTER")
 root:SetFrameStrata("DIALOG")
@@ -216,7 +216,7 @@ libraryButton:SetPoint("TOP", settingsButton, "BOTTOM", 0, -18)
 local settings = CreateFrame("Frame", nil, body)
 settings:SetAllPoints(body)
 settings:Hide()
-local sidebar = CreateFrame("Frame", nil, settings)
+local sidebar = CreateFrame("Frame", nil, settings, "BackdropTemplate")
 sidebar:SetPoint("TOPLEFT", settings, "TOPLEFT", 0, 0)
 sidebar:SetPoint("BOTTOMLEFT", settings, "BOTTOMLEFT", 0, 0)
 sidebar:SetWidth(142)
@@ -257,7 +257,7 @@ local function renderSettingsPage(page)
         local rule = addon.GetSettingSchema()[fieldName]
         if rule then
             local rowHeight = fieldName == "prompt" and 92 or 64
-            local row = CreateFrame("Frame", nil, settingsContent)
+            local row = CreateFrame("Frame", nil, settingsContent, "BackdropTemplate")
             row:SetSize(568, rowHeight)
             row:SetPoint("TOPLEFT", settingsContent, "TOPLEFT", 4, y)
             backdrop(row, colors.row, colors.border)
@@ -341,7 +341,7 @@ for i, page in ipairs(settingPages) do
     categoryButtons[selectedPage.key] = button
 end
 
-local libraryOverlay = CreateFrame("Frame", nil, root)
+local libraryOverlay = CreateFrame("Frame", nil, root, "BackdropTemplate")
 libraryOverlay:SetPoint("TOPLEFT", root, "TOPLEFT", 20, -54)
 libraryOverlay:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -20, 54)
 libraryOverlay:SetFrameStrata("DIALOG")
@@ -376,7 +376,7 @@ libraryContent:SetWidth(704)
 libraryContent:SetHeight(1)
 libraryScroll:SetScrollChild(libraryContent)
 
-local newEntryPanel = CreateFrame("Frame", nil, libraryOverlay)
+local newEntryPanel = CreateFrame("Frame", nil, libraryOverlay, "BackdropTemplate")
 newEntryPanel:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 14, -374)
 newEntryPanel:SetSize(720, 104)
 backdrop(newEntryPanel, colors.panel, colors.border)
@@ -406,7 +406,7 @@ end
 
 local function addLibraryRow(kind, oldPhrase, rowIndex, entries)
     local value = entries[oldPhrase]
-    local row = CreateFrame("Frame", nil, libraryContent)
+    local row = CreateFrame("Frame", nil, libraryContent, "BackdropTemplate")
     row:SetSize(704, 42)
     row:SetPoint("TOPLEFT", libraryContent, "TOPLEFT", 2, -((rowIndex - 1) * 48))
     backdrop(row, colors.row, colors.border)
