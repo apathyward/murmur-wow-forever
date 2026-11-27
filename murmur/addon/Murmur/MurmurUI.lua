@@ -75,11 +75,14 @@ local function makeEditBox(parent, width, height, multiline, maxLetters)
     local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
     box:SetSize(width, height)
     box:SetAutoFocus(false)
+    box:EnableMouse(true)
+    box:EnableKeyboard(true)
     box:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
     box:SetTextColor(unpack(colors.text))
     box:SetTextInsets(8, 8, 5, 5)
     box:SetMaxLetters(maxLetters or 255)
     box:SetMultiLine(multiline or false)
+    box:SetScript("OnMouseDown", function(self) self:SetFocus() end)
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     backdrop(box, colors.background, colors.border)
     return box
@@ -352,14 +355,9 @@ libraryOverlay:Hide()
 
 local libraryTitle = makeText(libraryOverlay, "Personal Library", 17, colors.text)
 libraryTitle:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 16, -14)
-local libraryBack = makeButton(libraryOverlay, "Back", 64, 25, function()
-    libraryOverlay:Hide()
-    if currentScreen == "settings" then settings:Show() else home:Show() end
-end)
-libraryBack:SetPoint("TOPRIGHT", libraryOverlay, "TOPRIGHT", -88, -12)
 local libraryClose = makeButton(libraryOverlay, "Close", 64, 25, function()
     libraryOverlay:Hide()
-    root:Hide()
+    if currentScreen == "settings" then settings:Show() else home:Show() end
 end)
 libraryClose:SetPoint("TOPRIGHT", libraryOverlay, "TOPRIGHT", -14, -12)
 
@@ -467,14 +465,14 @@ local function makeNewEntryFields(kind)
     libraryControls = {}
     newEntryTitle:SetText("Add a plain-text library entry")
 
-    local phraseLabel = makeText(newEntryPanel, kind == "words" and "Heard" or "Phrase",
+    local phraseLabel = makeText(newEntryPanel, kind == "words" and "Listen for" or "Phrase",
         10, colors.muted)
     phraseLabel:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", 10, -30)
     local phrase = makeEditBox(newEntryPanel, kind == "symbols" and 205 or 240, 28, false, 120)
     phrase:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", 8, -48)
 
     local valueLabel = makeText(newEntryPanel,
-        kind == "words" and "Replacement" or (kind == "commands" and "Slash command" or "Text"),
+        kind == "words" and "Replace with" or (kind == "commands" and "Slash command" or "Text"),
         10, colors.muted)
     valueLabel:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", kind == "symbols" and 230 or 265, -30)
     local replacement = makeEditBox(newEntryPanel, kind == "symbols" and 170 or 235, 28, false, 255)
@@ -503,7 +501,7 @@ local function makeNewEntryFields(kind)
         libraryControls[#libraryControls + 1] = modeButton
     end
 
-    local action = kind == "words" and "New Vocab"
+    local action = kind == "words" and "Add Mapping"
         or (kind == "commands" and "Add Command" or "Add Symbol")
     local addButton = makeButton(newEntryPanel, action, 126, 30, function()
         local ok, err
@@ -556,12 +554,6 @@ for i, tab in ipairs(libraryTabs) do
     button:SetPoint("LEFT", libraryTabsBar, "LEFT", (i - 1) * 114, 0)
     libraryTabButtons[selectedTab.key] = button
 end
-
-local libraryApply = makeButton(libraryOverlay, "Apply & Reload UI", 164, 30, function()
-    local ok, err = addon.Apply()
-    if not ok then showLibraryError(err) end
-end)
-libraryApply:SetPoint("BOTTOMRIGHT", libraryOverlay, "BOTTOMRIGHT", -14, 12)
 
 local function showSettings()
     currentScreen = "settings"

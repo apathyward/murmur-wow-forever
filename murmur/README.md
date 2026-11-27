@@ -47,8 +47,10 @@ The TOC targets interface 16001 (WoW Forever 1.60.x).
 Open the dark, draggable settings window with `/murmur` or the Murmur minimap icon (left-click;
 right-drag to reposition). Settings are grouped into Voice, Speech, Chat, Feedback, and Advanced.
 Unset fields inherit from `config.toml`; Reset returns an individual field to that state. The
-Library overlay has editable text fields for words, commands, and symbols. Use **New Vocab** with
-the heard phrase and replacement fields to add a word mapping.
+Library overlay has editable text fields for words, commands, and symbols. In **Words**, enter the
+spoken word in **Listen for** and its output in **Replace with**, then click **Add Mapping**.
+The editor's **Close** button returns to the main window; use the main **Apply & Reload UI** button
+in the footer to save changes for Murmur.
 
 WoW addons cannot write arbitrary files, and SavedVariables are written to disk only on UI reload or
 logout. **Apply & Reload UI** saves the addon data; Murmur detects the updated SavedVariables file
@@ -73,7 +75,8 @@ back to `config.toml`. `murmur check` shows which file the helper found.
    on the character-select AddOns screen.
 4. In game, enter `/murmur`. Open Settings and try a toggle, a choice, and a text/number field;
    verify Back, Close, and the minimap button work. Open Edit Library and add a word mapping:
-   heard phrase `murmur test phrase`, replacement `Murmur verified`. Click **Apply & Reload UI**.
+   Listen for `murmur test phrase`, Replace with `Murmur verified`. Close the editor and click the
+   main **Apply & Reload UI** button in the footer.
 5. After the UI reloads, press your Murmur push-to-talk key while WoW chat is open and say the
    heard phrase. Confirm the replacement appears in the chat input. Only send it if you intend to.
    The helper should pick up the saved change within a couple of seconds.
