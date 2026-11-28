@@ -52,6 +52,8 @@ local function makeButton(parent, value, width, height, callback)
     local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
     button:SetSize(width, height)
     backdrop(button, colors.panel, colors.border)
+    button:RegisterForClicks("LeftButtonUp")
+    button.selected = false
     button.label = makeText(button, value, 12, colors.text, "CENTER")
     button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
     button:SetScript("OnEnter", function(self)
@@ -59,8 +61,8 @@ local function makeButton(parent, value, width, height, callback)
         self:SetBackdropBorderColor(unpack(colors.accent))
     end)
     button:SetScript("OnLeave", function(self)
-        self:SetBackdropColor(unpack(colors.panel))
-        self:SetBackdropBorderColor(unpack(colors.border))
+        self:SetBackdropColor(unpack(self.selected and colors.row or colors.panel))
+        self:SetBackdropBorderColor(unpack(self.selected and colors.accent or colors.border))
     end)
     button:SetScript("OnClick", callback)
     return button
@@ -83,7 +85,14 @@ local function makeEditBox(parent, width, height, multiline, maxLetters)
     box:SetMaxLetters(maxLetters or 255)
     box:SetMultiLine(multiline or false)
     box:SetScript("OnMouseDown", function(self) self:SetFocus() end)
+    box:SetScript("OnMouseUp", function(self) self:SetFocus() end)
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEditFocusGained", function(self)
+        self:SetBackdropBorderColor(unpack(colors.accent))
+    end)
+    box:SetScript("OnEditFocusLost", function(self)
+        self:SetBackdropBorderColor(unpack(colors.border))
+    end)
     backdrop(box, colors.background, colors.border)
     return box
 end
@@ -175,9 +184,7 @@ header:RegisterForDrag("LeftButton")
 header:SetScript("OnDragStart", function() root:StartMoving() end)
 header:SetScript("OnDragStop", function() root:StopMovingOrSizing() end)
 
-local backButton = makeButton(header, "Back", 68, 26, nil)
-backButton:SetPoint("LEFT", header, "LEFT", 4, 0)
-local closeButton = makeButton(header, "Close", 68, 26, function() root:Hide() end)
+local closeButton = makeButton(header, "X", 30, 26, function() root:Hide() end)
 closeButton:SetPoint("RIGHT", header, "RIGHT", -2, 0)
 local title = makeText(header, "Murmur", 18, colors.text, "CENTER")
 title:SetPoint("CENTER", header, "CENTER", 0, 0)
@@ -365,12 +372,17 @@ local libraryStatus = makeText(libraryOverlay, "", 10, colors.muted)
 libraryStatus:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 18, -74)
 libraryStatus:SetWidth(620)
 
-local libraryScroll = CreateFrame("ScrollFrame", nil, libraryOverlay, "UIPanelScrollFrameTemplate")
+local libraryScroll = CreateFrame("ScrollFrame", nil, libraryOverlay)
 libraryScroll:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 14, -94)
-libraryScroll:SetPoint("TOPRIGHT", libraryOverlay, "TOPRIGHT", -34, -94)
+libraryScroll:SetPoint("TOPRIGHT", libraryOverlay, "TOPRIGHT", -14, -94)
 libraryScroll:SetHeight(270)
+libraryScroll:EnableMouseWheel(true)
+libraryScroll:SetScript("OnMouseWheel", function(self, delta)
+    local scroll = self:GetVerticalScroll() - delta * 48
+    self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScrollRange(), scroll)))
+end)
 local libraryContent = CreateFrame("Frame", nil, libraryScroll)
-libraryContent:SetWidth(704)
+libraryContent:SetWidth(724)
 libraryContent:SetHeight(1)
 libraryScroll:SetScrollChild(libraryContent)
 
@@ -398,7 +410,9 @@ local function normalizedEntries(kind)
 end
 
 local function showLibraryError(message)
-    libraryStatus:SetText(message or "")
+    libraryStatus:SetText(message
+        or "Click a field to type. Add entries below; Save/Delete edits existing entries. "
+            .. "Apply & Reload UI saves changes.")
     libraryStatus:SetTextColor(message and colors.error or colors.muted)
 end
 
@@ -463,7 +477,12 @@ end
 local function makeNewEntryFields(kind)
     for _, control in ipairs(libraryControls) do control:Hide() end
     libraryControls = {}
-    newEntryTitle:SetText("Add a plain-text library entry")
+    local titles = {
+        words = "Add a word replacement",
+        commands = "Add a slash command",
+        symbols = "Add a symbol",
+    }
+    newEntryTitle:SetText(titles[kind])
 
     local phraseLabel = makeText(newEntryPanel, kind == "words" and "Listen for" or "Phrase",
         10, colors.muted)
@@ -528,6 +547,12 @@ renderLibrary = function()
     for _, row in ipairs(libraryRows) do row:Hide() end
     libraryRows = {}
     showLibraryError(nil)
+    for key, button in pairs(libraryTabButtons) do
+        button.selected = key == activeLibrary
+        button:SetBackdropColor(unpack(button.selected and colors.row or colors.panel))
+        button:SetBackdropBorderColor(unpack(button.selected and colors.accent or colors.border))
+        button.label:SetTextColor(unpack(button.selected and colors.accent or colors.text))
+    end
     local entries, keys = normalizedEntries(activeLibrary)
     for index, phrase in ipairs(keys) do
         addLibraryRow(activeLibrary, phrase, index, entries)
@@ -572,16 +597,6 @@ end
 
 settingsButton:SetScript("OnClick", showSettings)
 libraryButton:SetScript("OnClick", openLibrary)
-backButton:SetScript("OnClick", function()
-    if libraryOverlay:IsShown() then
-        libraryOverlay:Hide()
-        if currentScreen == "settings" then settings:Show() else home:Show() end
-    elseif currentScreen == "settings" then
-        showHome()
-    else
-        root:Hide()
-    end
-end)
 
 addon.RegisterSettingsOpener(function(section)
     root:Show()

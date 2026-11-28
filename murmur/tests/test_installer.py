@@ -9,6 +9,7 @@ from install_gui import (
     find_murmur_folders,
     install_addon,
     looks_like_wow_directory,
+    normalize_release_directory,
     package_instructions,
     set_wow_directory,
 )
@@ -19,6 +20,41 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("apt install", package_instructions({"ID": "ubuntu"}))
         self.assertIn("dnf install", package_instructions({"ID": "nobara", "ID_LIKE": "fedora"}))
         self.assertIn("your distribution", package_instructions({"ID": "unknown"}))
+
+    def test_versioned_release_directory_is_renamed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            release = Path(temporary) / "murmur-wow-forever-v0.2.5"
+            root = release / "murmur"
+            root.mkdir(parents=True)
+            (root / "install.sh").write_text("installer", encoding="utf-8")
+
+            stable_root = normalize_release_directory(root)
+
+            self.assertEqual(stable_root, Path(temporary) / "murmur-wow-forever" / "murmur")
+            self.assertEqual((stable_root / "install.sh").read_text(encoding="utf-8"), "installer")
+            self.assertFalse(release.exists())
+
+    def test_release_directory_rename_does_not_overwrite_existing_folder(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            release = Path(temporary) / "murmur-wow-forever-v0.2.5"
+            root = release / "murmur"
+            root.mkdir(parents=True)
+            stable = Path(temporary) / "murmur-wow-forever"
+            stable.mkdir()
+
+            with self.assertRaisesRegex(FileExistsError, "destination already exists"):
+                normalize_release_directory(root)
+
+            self.assertTrue(root.is_dir())
+            self.assertTrue(stable.is_dir())
+
+    def test_non_release_directory_is_not_renamed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "checkout" / "murmur"
+            root.mkdir(parents=True)
+
+            self.assertEqual(normalize_release_directory(root), root)
+            self.assertTrue(root.is_dir())
 
     def test_wow_directory_updates_without_losing_other_config(self):
         with tempfile.TemporaryDirectory() as temporary:

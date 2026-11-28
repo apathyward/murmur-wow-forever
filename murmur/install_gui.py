@@ -18,6 +18,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ADDON_SOURCE = ROOT / "addon" / "Murmur"
 
+
+def normalize_release_directory(root: Path) -> Path:
+    release_dir = root.parent
+    if not release_dir.name.startswith("murmur-wow-forever-"):
+        return root
+
+    stable_dir = release_dir.with_name("murmur-wow-forever")
+    if stable_dir.exists():
+        raise FileExistsError(
+            f"Cannot rename {release_dir} to {stable_dir}: the destination already exists. "
+            "Move or rename the existing folder, then run the installer again."
+        )
+    release_dir.rename(stable_dir)
+    return stable_dir / root.name
+
+
 PACKAGE_COMMANDS = {
     "debian": "sudo apt install python3 python3-venv python3-tk libportaudio2 xclip xdotool libnotify-bin",
     "fedora": "sudo dnf install python3 python3-tkinter portaudio xclip xdotool libnotify",
@@ -357,6 +373,14 @@ class Installer:
 
 
 def main() -> int:
+    global ROOT, ADDON_SOURCE
+    try:
+        ROOT = normalize_release_directory(ROOT)
+    except OSError as error:
+        print(f"Could not prepare the Murmur folder: {error}", file=sys.stderr)
+        return 1
+    ADDON_SOURCE = ROOT / "addon" / "Murmur"
+
     try:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk

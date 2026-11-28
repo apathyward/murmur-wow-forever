@@ -7,6 +7,8 @@ are transcribed locally with Whisper, rewritten by your own library ("slash guil
 ## Install
 
 Download and extract the release, then open `Install Murmur` in the extracted `murmur/` folder.
+The installer renames the versioned extracted folder to `murmur-wow-forever` so the Steam launch
+option keeps a stable path. If that folder already exists, move or rename it before installing.
 Choose your WoW installation and AddOns folders in the installer. It creates the Python
 environment, installs Murmur's Python packages, writes the selected WoW folder to your config,
 and installs the addon. If a Murmur-named addon folder already exists, the installer asks before
@@ -58,11 +60,13 @@ The TOC targets interface 16001 (WoW Forever 1.60.x).
 
 Open the dark, draggable settings window with `/murmur` or the Murmur minimap icon (left-click;
 right-drag to reposition). Settings are grouped into Voice, Speech, Chat, Feedback, and Advanced.
-Unset fields inherit from `config.toml`; Reset returns an individual field to that state. The
-Library overlay has editable text fields for words, commands, and symbols. In **Words**, enter the
-spoken word in **Listen for** and its output in **Replace with**, then click **Add Mapping**.
-The editor's **Close** button returns to the main window; use the main **Apply & Reload UI** button
-in the footer to save changes for Murmur.
+Unset fields inherit from `config.toml`; Reset returns an individual field to that state. In the
+Library overlay, click a text field to type, then choose **Words**, **Commands**, or **Symbols**.
+For **Words**, enter the spoken word in **Listen for** and its output in **Replace with**, then click
+**Add Mapping**. Commands require a slash command (for example, `/g`); symbols let you choose
+spacing. Use **Save** or **Delete** to edit existing entries. The overlay's **Close** button returns
+to the previous screen; **X** closes the main window. Use **Apply & Reload UI** to save changes for
+Murmur.
 
 WoW addons cannot write arbitrary files, and SavedVariables are written to disk only on UI reload or
 logout. **Apply & Reload UI** saves the addon data; Murmur detects the updated SavedVariables file
