@@ -11,6 +11,7 @@ from install_gui import (
     looks_like_wow_directory,
     normalize_release_directory,
     package_instructions,
+    release_directory_target,
     set_wow_directory,
 )
 
@@ -27,6 +28,12 @@ class InstallerTests(unittest.TestCase):
             root = release / "murmur"
             root.mkdir(parents=True)
             (root / "install.sh").write_text("installer", encoding="utf-8")
+
+            self.assertEqual(
+                release_directory_target(root), Path(temporary) / "murmur-wow-forever" / "murmur"
+            )
+            self.assertTrue(release.is_dir())
+            self.assertFalse((Path(temporary) / "murmur-wow-forever").exists())
 
             stable_root = normalize_release_directory(root)
 

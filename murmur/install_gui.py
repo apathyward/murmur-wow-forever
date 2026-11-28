@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 ADDON_SOURCE = ROOT / "addon" / "Murmur"
 
 
-def normalize_release_directory(root: Path) -> Path:
+def release_directory_target(root: Path) -> Path:
     release_dir = root.parent
     if not release_dir.name.startswith("murmur-wow-forever-"):
         return root
@@ -30,8 +30,14 @@ def normalize_release_directory(root: Path) -> Path:
             f"Cannot rename {release_dir} to {stable_dir}: the destination already exists. "
             "Move or rename the existing folder, then run the installer again."
         )
-    release_dir.rename(stable_dir)
     return stable_dir / root.name
+
+
+def normalize_release_directory(root: Path) -> Path:
+    target = release_directory_target(root)
+    if target != root:
+        root.parent.rename(target.parent)
+    return target
 
 
 PACKAGE_COMMANDS = {
@@ -124,8 +130,9 @@ def _backup_path(path: Path, stamp: str) -> Path:
 
 
 def install_addon(
-    addons_dir: Path, conflicts: list[Path], addon_source: Path = ADDON_SOURCE
+    addons_dir: Path, conflicts: list[Path], addon_source: Path | None = None
 ) -> list[tuple[Path, Path]]:
+    addon_source = addon_source or ADDON_SOURCE
     stamp = time.strftime("%Y%m%d-%H%M%S")
     backups: list[tuple[Path, Path]] = []
     staging = addons_dir / f".Murmur.installing-{stamp}"
@@ -293,6 +300,12 @@ class Installer:
             return
 
         try:
+            release_directory_target(ROOT)
+        except OSError as error:
+            self.messagebox.showerror("Cannot use stable Murmur folder", str(error))
+            return
+
+        try:
             conflicts = find_murmur_folders(addons_dir)
         except OSError as error:
             self.messagebox.showerror("Could not inspect AddOns folder", str(error))
@@ -315,6 +328,7 @@ class Installer:
         ).start()
 
     def _install_worker(self, wow_dir: Path, addons_dir: Path, conflicts: list[Path]):
+        global ROOT, ADDON_SOURCE
         try:
             process = subprocess.Popen(
                 ["sh", str(ROOT / "install.sh")],
@@ -334,6 +348,8 @@ class Installer:
             backups = install_addon(addons_dir, conflicts)
             config_dir = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "murmur"
             set_wow_directory(config_dir / "config.toml", wow_dir)
+            ROOT = normalize_release_directory(ROOT)
+            ADDON_SOURCE = ROOT / "addon" / "Murmur"
             self.events.put(("done", "\n".join(f"{old} -> {backup}" for old, backup in backups)))
         except (OSError, UnicodeError, tomllib.TOMLDecodeError, subprocess.CalledProcessError) as error:
             self.events.put(("error", str(error)))
@@ -373,14 +389,6 @@ class Installer:
 
 
 def main() -> int:
-    global ROOT, ADDON_SOURCE
-    try:
-        ROOT = normalize_release_directory(ROOT)
-    except OSError as error:
-        print(f"Could not prepare the Murmur folder: {error}", file=sys.stderr)
-        return 1
-    ADDON_SOURCE = ROOT / "addon" / "Murmur"
-
     try:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
