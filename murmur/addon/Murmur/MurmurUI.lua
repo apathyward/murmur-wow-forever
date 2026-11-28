@@ -10,20 +10,30 @@ local colors = {
     error = { 1, 0.42, 0.38, 1 },
 }
 
-local settingPages = {
-    { key = "voice", title = "Voice", fields = { "key", "mode", "min_hold", "release_tail", "max_seconds" } },
-    { key = "speech", title = "Speech", fields = {
-        "model", "language", "device", "compute_type", "prompt", "input_device"
-    } },
-    { key = "chat", title = "Chat", fields = { "input", "open_key", "channel", "require_wow_focus" } },
-    { key = "feedback", title = "Feedback", fields = { "sounds", "notify" } },
-    { key = "advanced", title = "Advanced", fields = { "library", "wow_dir", "exit_with_wow" } },
-}
-
-local libraryTabs = {
-    { key = "words", label = "Words" },
-    { key = "commands", label = "Commands" },
-    { key = "symbols", label = "Symbols" },
+-- One flat list of sidebar categories. "settings" categories render the
+-- existing config fields; "library" categories render the word/command/
+-- symbol lists. Both kinds share the same sidebar, content pane, and
+-- scroll frame -- there is no separate "home" screen or popup dialog.
+local categories = {
+    { key = "voice", title = "Voice", type = "settings",
+        fields = { "key", "mode", "min_hold", "release_tail", "max_seconds" } },
+    { key = "speech", title = "Speech", type = "settings",
+        fields = { "model", "language", "device", "compute_type", "prompt", "input_device" } },
+    { key = "chat", title = "Chat", type = "settings",
+        fields = { "input", "open_key", "channel", "require_wow_focus" } },
+    { key = "feedback", title = "Feedback", type = "settings", fields = { "sounds", "notify" } },
+    { key = "advanced", title = "Advanced", type = "settings",
+        fields = { "library", "wow_dir", "exit_with_wow" } },
+    { key = "words", title = "Words", type = "library",
+        hint = "Listen for / Replace with are plain words (case is kept). "
+            .. "Spaces and hyphens are treated the same." },
+    { key = "commands", title = "Commands", type = "library",
+        hint = "Phrase is what Whisper might mishear. Command must start with / "
+            .. "(e.g. /g, /p, /2) - entries without a leading / are rejected." },
+    { key = "symbols", title = "Symbols", type = "library",
+        hint = "Phrase is the spoken words (e.g. \"open paren\"). Text is the literal "
+            .. "symbol to insert (e.g. \"(\"). Spacing: tight=no gaps, open=space after, "
+            .. "close=space before, loose=normal spacing." },
 }
 local symbolModes = { "tight", "open", "close", "loose" }
 local dropdownCounter = 0
@@ -73,7 +83,14 @@ local function setButtonText(button, value, color)
     button.label:SetTextColor(unpack(color or colors.text))
 end
 
-local function makeEditBox(parent, width, height, multiline, maxLetters)
+-- Tracks every EditBox we hand out so a category switch can force-clear
+-- focus before hiding/recreating rows. WoW does not clear keyboard focus
+-- just because a frame is hidden, so without this a stale, invisible
+-- EditBox from a previous render can keep swallowing keystrokes typed into
+-- its visible replacement.
+local allEditBoxes = {}
+
+local function makeEditBox(parent, width, height, multiline, maxLetters, placeholder)
     local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
     box:SetSize(width, height)
     box:SetAutoFocus(false)
@@ -94,7 +111,34 @@ local function makeEditBox(parent, width, height, multiline, maxLetters)
         self:SetBackdropBorderColor(unpack(colors.border))
     end)
     backdrop(box, colors.background, colors.border)
+
+    if placeholder then
+        local hint = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        hint:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+        hint:SetPoint("LEFT", box, "LEFT", 8, 0)
+        hint:SetPoint("RIGHT", box, "RIGHT", -8, 0)
+        hint:SetJustifyH("LEFT")
+        hint:SetTextColor(unpack(colors.muted))
+        hint:SetText(placeholder)
+        local function refreshHint()
+            hint:SetShown(box:GetText() == "" and not box:HasFocus())
+        end
+        box:HookScript("OnTextChanged", refreshHint)
+        box:HookScript("OnEditFocusGained", refreshHint)
+        box:HookScript("OnEditFocusLost", refreshHint)
+        refreshHint()
+    end
+
+    allEditBoxes[#allEditBoxes + 1] = box
     return box
+end
+
+-- Clears focus from every EditBox we've ever created. Safe to call even on
+-- hidden/stale boxes; see the comment on allEditBoxes above.
+local function clearAllEditBoxFocus()
+    for _, box in ipairs(allEditBoxes) do
+        if box:HasFocus() then box:ClearFocus() end
+    end
 end
 
 local function normalizedPhrase(value)
@@ -102,12 +146,94 @@ local function normalizedPhrase(value)
     return string.gsub(value, "[%s%-]+", " ")
 end
 
+local root = CreateFrame("Frame", "MurmurSettingsWindow", UIParent, "BackdropTemplate")
+root:SetSize(760, 560)
+root:SetPoint("CENTER")
+root:SetFrameStrata("DIALOG")
+root:SetClampedToScreen(true)
+root:EnableMouse(true)
+root:SetMovable(true)
+root:RegisterForDrag("LeftButton")
+root:SetScript("OnDragStart", root.StartMoving)
+root:SetScript("OnDragStop", root.StopMovingOrSizing)
+root:Hide()
+backdrop(root, colors.background, colors.border)
+
+local header = CreateFrame("Frame", nil, root)
+header:SetPoint("TOPLEFT", root, "TOPLEFT", 12, -10)
+header:SetPoint("TOPRIGHT", root, "TOPRIGHT", -12, -10)
+header:SetHeight(28)
+
+local closeButton = makeButton(header, "X", 30, 26, function() root:Hide() end)
+closeButton:SetPoint("RIGHT", header, "RIGHT", -2, 0)
+local title = makeText(header, "Murmur", 18, colors.text, "CENTER")
+title:SetPoint("CENTER", header, "CENTER", 0, 0)
+
+local footer = CreateFrame("Frame", nil, root)
+footer:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", 16, 12)
+footer:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -16, 12)
+footer:SetHeight(30)
+local footerStatus = makeText(footer, "", 11, colors.muted)
+footerStatus:SetPoint("LEFT", footer, "LEFT", 4, 0)
+footerStatus:SetWidth(480)
+footerStatus:SetJustifyH("LEFT")
+
 local function markDirty()
-    if MurmurSettingsWindow and MurmurSettingsWindow.footerStatus then
-        MurmurSettingsWindow.footerStatus:SetText(
-            "Changes staged. Apply & Reload saves them for Murmur.")
-        MurmurSettingsWindow.footerStatus:SetTextColor(unpack(colors.accent))
+    footerStatus:SetText("Changes staged. Apply & Reload saves them for Murmur.")
+    footerStatus:SetTextColor(unpack(colors.accent))
+end
+
+local applyButton = makeButton(footer, "Apply & Reload UI", 164, 30, function()
+    local ok, err = addon.Apply()
+    if not ok then
+        footerStatus:SetText(err or "Could not apply changes")
+        footerStatus:SetTextColor(unpack(colors.error))
     end
+end)
+applyButton:SetPoint("RIGHT", footer, "RIGHT", -2, 0)
+
+-- Sidebar: one flat, always-visible list covering both settings and
+-- library categories.
+local sidebar = CreateFrame("Frame", nil, root, "BackdropTemplate")
+sidebar:SetPoint("TOPLEFT", root, "TOPLEFT", 12, -50)
+sidebar:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", 12, 50)
+sidebar:SetWidth(142)
+backdrop(sidebar, colors.panel)
+
+-- Content: one title, one hint line, one scroll frame. Reused for every
+-- category instead of a separate home screen / popup dialog per feature.
+local content = CreateFrame("Frame", nil, root)
+content:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", 10, 0)
+content:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -12, 50)
+
+local contentTitle = makeText(content, "", 16, colors.text)
+contentTitle:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -4)
+
+local contentHint = makeText(content, "", 10, colors.muted)
+contentHint:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -26)
+contentHint:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, -26)
+contentHint:SetJustifyH("LEFT")
+contentHint:SetWordWrap(true)
+contentHint:SetHeight(28)
+
+local scroll = CreateFrame("ScrollFrame", nil, content, "UIPanelScrollFrameTemplate")
+scroll:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -58)
+scroll:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -4, 0)
+local scrollChild = CreateFrame("Frame", nil, scroll)
+scrollChild:SetWidth(560)
+scrollChild:SetHeight(1)
+scroll:SetScrollChild(scrollChild)
+
+local rows = {}
+local sidebarButtons = {}
+local activeCategory = categories[1].key
+local renderCategory
+
+local function settingStatus(name)
+    if addon.GetSetting(name) == nil then
+        return "Unset — using config.toml"
+    end
+    return "Override staged for Murmur"
 end
 
 local function setSetting(name, value, status)
@@ -162,116 +288,21 @@ local function makeChoiceControl(parent, name, rule, status)
     refresh()
 end
 
-local root = CreateFrame("Frame", "MurmurSettingsWindow", UIParent, "BackdropTemplate")
-root:SetSize(800, 640)
-root:SetPoint("CENTER")
-root:SetFrameStrata("DIALOG")
-root:SetClampedToScreen(true)
-root:EnableMouse(true)
-root:SetMovable(true)
-root:RegisterForDrag("LeftButton")
-root:SetScript("OnDragStart", root.StartMoving)
-root:SetScript("OnDragStop", root.StopMovingOrSizing)
-root:Hide()
-backdrop(root, colors.background, colors.border)
-
-local header = CreateFrame("Frame", nil, root)
-header:SetPoint("TOPLEFT", root, "TOPLEFT", 12, -10)
-header:SetPoint("TOPRIGHT", root, "TOPRIGHT", -12, -10)
-header:SetHeight(38)
-header:EnableMouse(true)
-header:RegisterForDrag("LeftButton")
-header:SetScript("OnDragStart", function() root:StartMoving() end)
-header:SetScript("OnDragStop", function() root:StopMovingOrSizing() end)
-
-local closeButton = makeButton(header, "X", 30, 26, function() root:Hide() end)
-closeButton:SetPoint("RIGHT", header, "RIGHT", -2, 0)
-local title = makeText(header, "Murmur", 18, colors.text, "CENTER")
-title:SetPoint("CENTER", header, "CENTER", 0, 0)
-
-local body = CreateFrame("Frame", nil, root)
-body:SetPoint("TOPLEFT", root, "TOPLEFT", 18, -56)
-body:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -18, 58)
-
-local footer = CreateFrame("Frame", nil, root)
-footer:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", 16, 12)
-footer:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -16, 12)
-footer:SetHeight(34)
-root.footerStatus = makeText(footer, "Choose Settings or open your library.", 11, colors.muted)
-root.footerStatus:SetPoint("LEFT", footer, "LEFT", 4, 0)
-root.footerStatus:SetWidth(520)
-root.footerStatus:SetJustifyH("LEFT")
-
-local applyButton = makeButton(footer, "Apply & Reload UI", 164, 30, function()
-    local ok, err = addon.Apply()
-    if not ok then
-        root.footerStatus:SetText(err or "Could not apply changes")
-        root.footerStatus:SetTextColor(unpack(colors.error))
-    end
-end)
-applyButton:SetPoint("RIGHT", footer, "RIGHT", -2, 0)
-
-local home = CreateFrame("Frame", nil, body)
-home:SetAllPoints(body)
-local homeTitle = makeText(home, "Voice settings and personal library", 22, colors.text, "CENTER")
-homeTitle:SetPoint("TOP", home, "TOP", 0, -72)
-local homeDescription = makeText(
-    home, "Configure Murmur, or add words and commands to your text library.", 13, colors.muted, "CENTER")
-homeDescription:SetPoint("TOP", homeTitle, "BOTTOM", 0, -12)
-local settingsButton = makeButton(home, "Settings", 230, 64, nil)
-settingsButton:SetPoint("TOP", homeDescription, "BOTTOM", 0, -48)
-local libraryButton = makeButton(home, "Edit Library", 230, 64, nil)
-libraryButton:SetPoint("TOP", settingsButton, "BOTTOM", 0, -18)
-
-local settings = CreateFrame("Frame", nil, body)
-settings:SetAllPoints(body)
-settings:Hide()
-local sidebar = CreateFrame("Frame", nil, settings, "BackdropTemplate")
-sidebar:SetPoint("TOPLEFT", settings, "TOPLEFT", 0, 0)
-sidebar:SetPoint("BOTTOMLEFT", settings, "BOTTOMLEFT", 0, 0)
-sidebar:SetWidth(142)
-backdrop(sidebar, colors.panel)
-
-local scroll = CreateFrame("ScrollFrame", nil, settings, "UIPanelScrollFrameTemplate")
-scroll:SetPoint("TOPLEFT", settings, "TOPLEFT", 158, 0)
-scroll:SetPoint("BOTTOMRIGHT", settings, "BOTTOMRIGHT", -4, 0)
-local settingsContent = CreateFrame("Frame", nil, scroll)
-settingsContent:SetWidth(600)
-settingsContent:SetHeight(1)
-scroll:SetScrollChild(settingsContent)
-
-local categoryButtons = {}
-local categoryRows = {}
-local currentCategory = "voice"
-local currentScreen = "home"
-local renderLibrary
-local settingsPageTitle = makeText(settings, "", 16, colors.text)
-settingsPageTitle:SetPoint("TOPLEFT", scroll, "TOPLEFT", 12, -8)
-
-local function settingStatus(name)
-    if addon.GetSetting(name) == nil then
-        return "Unset — using config.toml"
-    end
-    return "Override staged for Murmur"
+local function addRow(height)
+    local row = CreateFrame("Frame", nil, scrollChild, "BackdropTemplate")
+    row:SetSize(560, height)
+    backdrop(row, colors.row, colors.border)
+    rows[#rows + 1] = row
+    return row
 end
 
-local function renderSettingsPage(page)
-    for _, row in ipairs(categoryRows) do row:Hide() end
-    categoryRows = {}
-    currentCategory = page.key
-    settingsPageTitle:SetText(page.title)
-
-    local y = -42
-    for _, name in ipairs(page.fields) do
-        local fieldName = name
-        local rule = addon.GetSettingSchema()[fieldName]
+local function renderSettingsFields(category, y)
+    for _, name in ipairs(category.fields) do
+        local rule = addon.GetSettingSchema()[name]
         if rule then
-            local rowHeight = fieldName == "prompt" and 92 or 64
-            local row = CreateFrame("Frame", nil, settingsContent, "BackdropTemplate")
-            row:SetSize(568, rowHeight)
-            row:SetPoint("TOPLEFT", settingsContent, "TOPLEFT", 4, y)
-            backdrop(row, colors.row, colors.border)
-            categoryRows[#categoryRows + 1] = row
+            local rowHeight = name == "prompt" and 92 or 64
+            local row = addRow(rowHeight)
+            row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, y)
 
             local label = makeText(row, rule.label or name, 13, colors.text)
             label:SetPoint("TOPLEFT", row, "TOPLEFT", 12, -10)
@@ -282,34 +313,34 @@ local function renderSettingsPage(page)
             status:SetWordWrap(false)
 
             local reset = makeButton(row, "Reset", 58, 25, function()
-                if setSetting(fieldName, nil, status) then renderSettingsPage(page) end
+                if setSetting(name, nil, status) then renderCategory(category) end
             end)
             reset:SetPoint("RIGHT", row, "RIGHT", -8, 0)
 
             if rule.type == "choice" then
-                makeChoiceControl(row, fieldName, rule, status)
+                makeChoiceControl(row, name, rule, status)
             elseif rule.type == "boolean" then
                 local toggle
                 toggle = makeButton(row, "", 190, 30, function()
-                    local value = addon.GetSetting(fieldName)
+                    local value = addon.GetSetting(name)
                     if value == nil then
-                        setSetting(fieldName, true, status)
+                        setSetting(name, true, status)
                     elseif value then
-                        setSetting(fieldName, false, status)
+                        setSetting(name, false, status)
                     else
-                        setSetting(fieldName, nil, status)
+                        setSetting(name, nil, status)
                     end
-                    setButtonText(toggle, addon.GetSetting(fieldName) == nil and "Use config.toml"
-                        or (addon.GetSetting(fieldName) and "On" or "Off"))
+                    setButtonText(toggle, addon.GetSetting(name) == nil and "Use config.toml"
+                        or (addon.GetSetting(name) and "On" or "Off"))
                 end)
                 toggle:SetPoint("TOPLEFT", row, "TOPLEFT", 214, -16)
-                local value = addon.GetSetting(fieldName)
+                local value = addon.GetSetting(name)
                 setButtonText(toggle, value == nil and "Use config.toml" or (value and "On" or "Off"))
             else
-                local multiline = fieldName == "prompt"
+                local multiline = name == "prompt"
                 local box = makeEditBox(row, 252, multiline and 66 or 30, multiline, 1000)
                 box:SetPoint("TOPLEFT", row, "TOPLEFT", 214, multiline and -10 or -16)
-                local value = addon.GetSetting(fieldName)
+                local value = addon.GetSetting(name)
                 local initialText = value == nil and "" or tostring(value)
                 box:SetText(initialText)
                 local function commit()
@@ -324,7 +355,7 @@ local function renderSettingsPage(page)
                         status:SetTextColor(unpack(colors.error))
                         return
                     end
-                    if setSetting(fieldName, parsed, status) then
+                    if setSetting(name, parsed, status) then
                         status:SetText("Override staged for Murmur")
                         initialText = raw
                     end
@@ -338,107 +369,42 @@ local function renderSettingsPage(page)
             y = y - rowHeight - 8
         end
     end
-    settingsContent:SetHeight(math.max(1, -y))
-    scroll:SetVerticalScroll(0)
+    return y
 end
 
-for i, page in ipairs(settingPages) do
-    local selectedPage = page
-    local button = makeButton(sidebar, selectedPage.title, 124, 34, function()
-        renderSettingsPage(selectedPage)
-    end)
-    button:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 8, -12 - ((i - 1) * 42))
-    categoryButtons[selectedPage.key] = button
-end
+-- One row is used both for existing library entries and for the "add new
+-- entry" field at the top of the list; isNew picks the button/behaviour.
+local function addLibraryRow(category, oldPhrase, value, isNew, y)
+    local kind = category.key
+    local row = addRow(44)
+    row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, y)
 
-local libraryOverlay = CreateFrame("Frame", nil, root, "BackdropTemplate")
-libraryOverlay:SetPoint("TOPLEFT", root, "TOPLEFT", 20, -54)
-libraryOverlay:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -20, 54)
-libraryOverlay:SetFrameStrata("DIALOG")
-libraryOverlay:SetFrameLevel(root:GetFrameLevel() + 10)
-libraryOverlay:EnableMouse(true)
-backdrop(libraryOverlay, colors.background, colors.accent)
-libraryOverlay:Hide()
-
-local libraryTitle = makeText(libraryOverlay, "Personal Library", 17, colors.text)
-libraryTitle:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 16, -14)
-local libraryClose = makeButton(libraryOverlay, "Close", 64, 25, function()
-    libraryOverlay:Hide()
-    if currentScreen == "settings" then settings:Show() else home:Show() end
-end)
-libraryClose:SetPoint("TOPRIGHT", libraryOverlay, "TOPRIGHT", -14, -12)
-
-local libraryStatus = makeText(libraryOverlay, "", 10, colors.muted)
-libraryStatus:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 18, -74)
-libraryStatus:SetWidth(620)
-
-local libraryScroll = CreateFrame("ScrollFrame", nil, libraryOverlay)
-libraryScroll:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 14, -94)
-libraryScroll:SetPoint("TOPRIGHT", libraryOverlay, "TOPRIGHT", -14, -94)
-libraryScroll:SetHeight(270)
-libraryScroll:EnableMouseWheel(true)
-libraryScroll:SetScript("OnMouseWheel", function(self, delta)
-    local scroll = self:GetVerticalScroll() - delta * 48
-    self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScrollRange(), scroll)))
-end)
-local libraryContent = CreateFrame("Frame", nil, libraryScroll)
-libraryContent:SetWidth(724)
-libraryContent:SetHeight(1)
-libraryScroll:SetScrollChild(libraryContent)
-
-local newEntryPanel = CreateFrame("Frame", nil, libraryOverlay, "BackdropTemplate")
-newEntryPanel:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 14, -374)
-newEntryPanel:SetSize(720, 104)
-backdrop(newEntryPanel, colors.panel, colors.border)
-local newEntryTitle = makeText(newEntryPanel, "", 12, colors.text)
-newEntryTitle:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", 10, -9)
-
-local libraryTabsBar = CreateFrame("Frame", nil, libraryOverlay)
-libraryTabsBar:SetPoint("TOPLEFT", libraryOverlay, "TOPLEFT", 16, -42)
-libraryTabsBar:SetSize(500, 28)
-local activeLibrary = "words"
-local libraryRows = {}
-local libraryControls = {}
-local libraryTabButtons = {}
-
-local function normalizedEntries(kind)
-    local entries = addon.GetLibraryEntries(kind) or {}
-    local keys = {}
-    for key in pairs(entries) do table.insert(keys, key) end
-    table.sort(keys)
-    return entries, keys
-end
-
-local function showLibraryError(message)
-    libraryStatus:SetText(message
-        or "Click a field to type. Add entries below; Save/Delete edits existing entries. "
-            .. "Apply & Reload UI saves changes.")
-    libraryStatus:SetTextColor(message and colors.error or colors.muted)
-end
-
-local function addLibraryRow(kind, oldPhrase, rowIndex, entries)
-    local value = entries[oldPhrase]
-    local row = CreateFrame("Frame", nil, libraryContent, "BackdropTemplate")
-    row:SetSize(704, 42)
-    row:SetPoint("TOPLEFT", libraryContent, "TOPLEFT", 2, -((rowIndex - 1) * 48))
-    backdrop(row, colors.row, colors.border)
-    libraryRows[#libraryRows + 1] = row
-
-    local phraseWidth = kind == "symbols" and 205 or 250
-    local phrase = makeEditBox(row, phraseWidth, 27, false, 120)
+    local placeholders = {
+        words = { "e.g. berry", "e.g. barry" },
+        commands = { "e.g. gild", "e.g. /g" },
+        symbols = { "e.g. open paren", "e.g. (" },
+    }
+    local phraseWidth = kind == "symbols" and 150 or 190
+    local phrase = makeEditBox(row, phraseWidth, 28, false, 120,
+        isNew and placeholders[kind][1] or nil)
     phrase:SetPoint("LEFT", row, "LEFT", 8, 0)
-    phrase:SetText(oldPhrase)
+    if not isNew then phrase:SetText(oldPhrase) end
+
     local textValue, mode = value, "tight"
     if kind == "symbols" and type(value) == "table" then
         textValue, mode = value.text, value.mode or "tight"
     end
-    local replacement = makeEditBox(row, kind == "symbols" and 190 or 250, 27, false, 255)
+    local valueWidth = kind == "symbols" and 150 or 190
+    local replacement = makeEditBox(row, valueWidth, 28, false, 255,
+        isNew and placeholders[kind][2] or nil)
     replacement:SetPoint("LEFT", phrase, "RIGHT", 8, 0)
-    replacement:SetText(type(textValue) == "string" and textValue or "")
+    if not isNew then
+        replacement:SetText(type(textValue) == "string" and textValue or "")
+    end
 
     local modeButton
     if kind == "symbols" then
-        modeButton = makeButton(row, mode, 72, 25, function()
+        modeButton = makeButton(row, mode, 68, 26, function()
             local index = 1
             for i, current in ipairs(symbolModes) do
                 if current == mode then index = i break end
@@ -446,165 +412,105 @@ local function addLibraryRow(kind, oldPhrase, rowIndex, entries)
             mode = symbolModes[index % #symbolModes + 1]
             setButtonText(modeButton, mode)
         end)
-        modeButton:SetPoint("LEFT", replacement, "RIGHT", 7, 0)
+        modeButton:SetPoint("LEFT", replacement, "RIGHT", 6, 0)
     end
 
-    local save = makeButton(row, "Save", 54, 25, function()
+    local function commit()
         local newPhrase = phrase:GetText()
         local newValue = replacement:GetText()
         local entryValue = kind == "symbols" and { text = newValue, mode = mode } or newValue
         local ok, err = addon.SetLibraryEntry(kind, newPhrase, entryValue)
         if not ok then
-            showLibraryError(err)
+            contentHint:SetText(err)
+            contentHint:SetTextColor(unpack(colors.error))
             return
         end
-        if normalizedPhrase(newPhrase) ~= normalizedPhrase(oldPhrase) then
+        if not isNew and normalizedPhrase(newPhrase) ~= normalizedPhrase(oldPhrase) then
             addon.DeleteLibraryEntry(kind, oldPhrase)
         end
         markDirty()
-        renderLibrary()
-    end)
-    save:SetPoint("RIGHT", row, "RIGHT", -66, 0)
-    local remove = makeButton(row, "Delete", 58, 25, function()
-        local ok, err = addon.DeleteLibraryEntry(kind, oldPhrase)
-        if not ok then showLibraryError(err) return end
-        markDirty()
-        renderLibrary()
-    end)
-    remove:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-end
-
-local function makeNewEntryFields(kind)
-    for _, control in ipairs(libraryControls) do control:Hide() end
-    libraryControls = {}
-    local titles = {
-        words = "Add a word replacement",
-        commands = "Add a slash command",
-        symbols = "Add a symbol",
-    }
-    newEntryTitle:SetText(titles[kind])
-
-    local phraseLabel = makeText(newEntryPanel, kind == "words" and "Listen for" or "Phrase",
-        10, colors.muted)
-    phraseLabel:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", 10, -30)
-    local phrase = makeEditBox(newEntryPanel, kind == "symbols" and 205 or 240, 28, false, 120)
-    phrase:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", 8, -48)
-
-    local valueLabel = makeText(newEntryPanel,
-        kind == "words" and "Replace with" or (kind == "commands" and "Slash command" or "Text"),
-        10, colors.muted)
-    valueLabel:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", kind == "symbols" and 230 or 265, -30)
-    local replacement = makeEditBox(newEntryPanel, kind == "symbols" and 170 or 235, 28, false, 255)
-    replacement:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", kind == "symbols" and 228 or 263, -48)
-
-    libraryControls[#libraryControls + 1] = phraseLabel
-    libraryControls[#libraryControls + 1] = phrase
-    libraryControls[#libraryControls + 1] = valueLabel
-    libraryControls[#libraryControls + 1] = replacement
-
-    local mode, modeButton
-    if kind == "symbols" then
-        mode = "tight"
-        local modeLabel = makeText(newEntryPanel, "Spacing", 10, colors.muted)
-        modeLabel:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", 410, -30)
-        modeButton = makeButton(newEntryPanel, mode, 78, 28, function()
-            local index = 1
-            for i, current in ipairs(symbolModes) do
-                if current == mode then index = i break end
-            end
-            mode = symbolModes[index % #symbolModes + 1]
-            setButtonText(modeButton, mode)
-        end)
-        modeButton:SetPoint("TOPLEFT", newEntryPanel, "TOPLEFT", 408, -48)
-        libraryControls[#libraryControls + 1] = modeLabel
-        libraryControls[#libraryControls + 1] = modeButton
+        renderCategory(category)
     end
 
-    local action = kind == "words" and "Add Mapping"
-        or (kind == "commands" and "Add Command" or "Add Symbol")
-    local addButton = makeButton(newEntryPanel, action, 126, 30, function()
-        local ok, err
-        if kind == "words" then
-            ok, err = addon.AddVocab(phrase:GetText(), replacement:GetText())
-        else
-            local value = kind == "symbols"
-                and { text = replacement:GetText(), mode = mode }
-                or replacement:GetText()
-            ok, err = addon.SetLibraryEntry(kind, phrase:GetText(), value)
-        end
-        if not ok then showLibraryError(err) return end
-        phrase:SetText("")
-        replacement:SetText("")
-        markDirty()
-        showLibraryError(nil)
-        renderLibrary()
-    end)
-    addButton:SetPoint("RIGHT", newEntryPanel, "RIGHT", -8, -48)
-    libraryControls[#libraryControls + 1] = addButton
+    if isNew then
+        local add = makeButton(row, "Add", 54, 26, commit)
+        add:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    else
+        local save = makeButton(row, "Save", 54, 26, commit)
+        save:SetPoint("RIGHT", row, "RIGHT", -62, 0)
+        local remove = makeButton(row, "Delete", 54, 26, function()
+            local ok, err = addon.DeleteLibraryEntry(kind, oldPhrase)
+            if not ok then
+                contentHint:SetText(err)
+                contentHint:SetTextColor(unpack(colors.error))
+                return
+            end
+            markDirty()
+            renderCategory(category)
+        end)
+        remove:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    end
 end
 
-renderLibrary = function()
-    for _, row in ipairs(libraryRows) do row:Hide() end
-    libraryRows = {}
-    showLibraryError(nil)
-    for key, button in pairs(libraryTabButtons) do
-        button.selected = key == activeLibrary
+local function renderLibraryEntries(category, y)
+    y = y - 52 -- gap between the "add new" row and the list
+    local entries = addon.GetLibraryEntries(category.key) or {}
+    local keys = {}
+    for key in pairs(entries) do table.insert(keys, key) end
+    table.sort(keys)
+    for _, phrase in ipairs(keys) do
+        addLibraryRow(category, phrase, entries[phrase], false, y)
+        y = y - 52
+    end
+    return y
+end
+
+renderCategory = function(category)
+    clearAllEditBoxFocus()
+    for _, row in ipairs(rows) do row:Hide() end
+    rows = {}
+    activeCategory = category.key
+
+    for key, button in pairs(sidebarButtons) do
+        button.selected = key == activeCategory
         button:SetBackdropColor(unpack(button.selected and colors.row or colors.panel))
         button:SetBackdropBorderColor(unpack(button.selected and colors.accent or colors.border))
         button.label:SetTextColor(unpack(button.selected and colors.accent or colors.text))
     end
-    local entries, keys = normalizedEntries(activeLibrary)
-    for index, phrase in ipairs(keys) do
-        addLibraryRow(activeLibrary, phrase, index, entries)
+
+    contentTitle:SetText(category.title)
+    local y = -4
+    if category.type == "settings" then
+        contentHint:SetText("")
+        y = renderSettingsFields(category, y)
+    else
+        contentHint:SetText(category.hint)
+        contentHint:SetTextColor(unpack(colors.muted))
+        addLibraryRow(category, nil, nil, true, y)
+        y = renderLibraryEntries(category, y)
     end
-    libraryContent:SetHeight(math.max(260, #keys * 48))
-    libraryScroll:SetVerticalScroll(0)
-    makeNewEntryFields(activeLibrary)
+    scrollChild:SetHeight(math.max(1, -y))
+    scroll:SetVerticalScroll(0)
 end
 
-local function openLibrary()
-    currentScreen = currentScreen == "settings" and "settings" or "home"
-    home:Hide()
-    settings:Hide()
-    libraryOverlay:Show()
-    renderLibrary()
-end
-
-for i, tab in ipairs(libraryTabs) do
-    local selectedTab = tab
-    local button = makeButton(libraryTabsBar, selectedTab.label, 106, 27, function()
-        activeLibrary = selectedTab.key
-        renderLibrary()
+for i, category in ipairs(categories) do
+    local selectedCategory = category
+    local button = makeButton(sidebar, category.title, 124, 32, function()
+        renderCategory(selectedCategory)
     end)
-    button:SetPoint("LEFT", libraryTabsBar, "LEFT", (i - 1) * 114, 0)
-    libraryTabButtons[selectedTab.key] = button
+    local gap = i > 5 and 16 or 0 -- extra gap between settings and library groups
+    button:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 8, -10 - ((i - 1) * 38) - gap)
+    sidebarButtons[category.key] = button
 end
 
-local function showSettings()
-    currentScreen = "settings"
-    home:Hide()
-    libraryOverlay:Hide()
-    settings:Show()
-    renderSettingsPage(settingPages[1])
+local categoriesByKey = {}
+for _, category in ipairs(categories) do
+    categoriesByKey[category.key] = category
 end
-
-local function showHome()
-    currentScreen = "home"
-    settings:Hide()
-    libraryOverlay:Hide()
-    home:Show()
-end
-
-settingsButton:SetScript("OnClick", showSettings)
-libraryButton:SetScript("OnClick", openLibrary)
 
 addon.RegisterSettingsOpener(function(section)
     root:Show()
-    if section == "library" then
-        openLibrary()
-    else
-        showHome()
-    end
+    renderCategory(categoriesByKey[section == "library" and "words" or "voice"])
 end)
 
 local function positionMinimapButton(button)

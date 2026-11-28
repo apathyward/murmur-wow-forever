@@ -89,10 +89,11 @@ back to `config.toml`. `murmur check` shows which file the helper found.
 3. Launch WoW through Steam with the documented launch option (or start Murmur with
    `bin/murmur start`). If the addon is marked out of date, enable **Load out of date AddOns**
    on the character-select AddOns screen.
-4. In game, enter `/murmur`. Open Settings and try a toggle, a choice, and a text/number field;
-   verify Back, Close, and the minimap button work. Open Edit Library and add a word mapping:
-   Listen for `murmur test phrase`, Replace with `Murmur verified`. Close the editor and click the
-   main **Apply & Reload UI** button in the footer.
+4. In game, enter `/murmur`. The window opens with a sidebar (Voice/Speech/Chat/Feedback/Advanced,
+   then Words/Commands/Symbols). Try a toggle, a choice, and a text/number field in a Settings
+   category; verify the minimap button opens the same window. Click **Words** in the sidebar and
+   add a mapping: Listen for `murmur test phrase`, Replace with `Murmur verified`, then click
+   **Apply & Reload UI** in the footer.
 5. After the UI reloads, press your Murmur push-to-talk key while WoW chat is open and say the
    heard phrase. Confirm the replacement appears in the chat input. Only send it if you intend to.
    The helper should pick up the saved change within a couple of seconds.
