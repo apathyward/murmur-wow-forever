@@ -53,6 +53,17 @@ Apply changes with `murmur restart`. Logs: `~/.local/state/murmur/murmur.log`.
 
 ## In-game settings UI
 
+The addon is optional. The helper works with only `config.toml` and `library.toml`. The addon
+gives you a settings window inside WoW so you don't have to edit those files by hand. It only
+shows and stores settings: it doesn't hear audio, send chat, or press keys. The helper does all of
+that outside the game.
+
+> **Disclaimer:** Murmur is unofficial and isn't affiliated with or endorsed by Blizzard or any WoW
+> Forever service. It sends synthetic key presses to deliver chat text, which some terms of service
+> treat as third-party input software. You use it at your own risk. Check the rules of the server
+> you play on. Murmur doesn't automate gameplay and is meant for chat dictation only. Don't map
+> spoken phrases to gameplay actions.
+
 Copy the ready-to-install `addon/Murmur/` folder into
 `<WoW folder>/Interface/AddOns/`. The resulting addon directory must be named `Murmur`
 and contain `Murmur.toc`, `Murmur.lua`, and `MurmurUI.lua` directly (not nested in another folder).
